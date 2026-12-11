@@ -65,7 +65,7 @@ In December 2018, the original author and creator of mcMMO (nossr50) returned an
 
 This build of mcMMO targets Paper (and Folia) 1.21.11 and uses Gradle (Kotlin DSL); the wrapper downloads Gradle and JDK 21 is required.
 
-Build with `./gradlew build` (on Windows `gradlew.bat build`). The plugin jar is `build/libs/mcMMO.jar`.
+Build with `./gradlew build` (on Windows `gradlew.bat build`). The plugin jar is `build/libs/mcMMO-<version>.jar`.
 
 https://spigot.mcmmo.org for more up to date information.
 

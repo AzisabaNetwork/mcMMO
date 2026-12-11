@@ -8,7 +8,7 @@
 ## Build & Test
 
 ```bash
-./gradlew build                    # full build with tests (produces build/libs/mcMMO.jar)
+./gradlew build                    # full build with tests (produces build/libs/mcMMO-<version>.jar)
 ./gradlew shadowJar                # fast iteration, no tests
 ./gradlew test                     # JUnit 5, Mockito javaagent wired in build.gradle.kts; no Docker needed
 ./gradlew test -PsqlTests          # also runs @Tag("docker") suites; requires a running Docker daemon
@@ -24,7 +24,7 @@ Test tags are excluded in the `test` task of `build.gradle.kts` (default `skip,s
 - CI (`.github/workflows/build.yml`) runs `./gradlew build -PsqlTests` on JDK 21, only when `src/**`, the Gradle files or the workflow change. It is a backstop, not a substitute for running the Docker suites locally.
 - Test failures print full stack traces (`exceptionFormat = FULL` in `build.gradle.kts`).
 
-Deploy locally: copy `build/libs/mcMMO.jar` into a Spigot/Paper server's `plugins/` directory and restart.
+Deploy locally: copy `build/libs/mcMMO-<version>.jar` into a Spigot/Paper server's `plugins/` directory and restart.
 
 ---
 

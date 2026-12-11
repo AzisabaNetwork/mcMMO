@@ -110,7 +110,7 @@ tasks {
     }
 
     shadowJar {
-        archiveFileName.set("mcMMO.jar")
+        archiveClassifier.set("") // mcMMO-<version>.jar
         listOf(
             "net.megavex.scoreboardlibrary" to "scoreboard",
             "com.zaxxer.hikari" to "database.hikari",
