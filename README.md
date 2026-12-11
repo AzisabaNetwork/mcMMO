@@ -63,9 +63,9 @@ In December 2018, the original author and creator of mcMMO (nossr50) returned an
 
 ## Compiling
 
-mcMMO uses Maven to manage dependencies, packaging, and shading of necessary classes; Maven is required to compile mcMMO. It is recommended to always use the latest version of maven.
+This build of mcMMO targets Paper (and Folia) 1.21.11 and uses Gradle (Kotlin DSL); the wrapper downloads Gradle and JDK 21 is required.
 
-The typical command used to build mcMMO is: `mvn clean install`
+Build with `./gradlew build` (on Windows `gradlew.bat build`). The plugin jar is `build/libs/mcMMO.jar`.
 
 https://spigot.mcmmo.org for more up to date information.
 

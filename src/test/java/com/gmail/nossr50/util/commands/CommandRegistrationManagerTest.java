@@ -20,10 +20,10 @@ import org.junit.jupiter.api.Test;
 class CommandRegistrationManagerTest {
 
     /**
-     * Commands registered through the ACF command framework in CommandManager rather than
-     * CommandRegistrationManager.
+     * Commands registered by CommandManager, only when their feature is enabled, rather than
+     * by CommandRegistrationManager.
      */
-    private static final Set<String> ACF_REGISTERED_COMMANDS =
+    private static final Set<String> FEATURE_COMMANDS =
             Set.of("mmopower", "adminchat", "partychat");
 
     @Test
@@ -34,7 +34,7 @@ class CommandRegistrationManagerTest {
         // When - collecting every command name the plugin wires an executor for
         final Set<String> wired = new HashSet<>(CommandRegistrationManager.specCommandNames());
         wired.addAll(CommandRegistrationManager.skillCommandNames());
-        wired.addAll(ACF_REGISTERED_COMMANDS);
+        wired.addAll(FEATURE_COMMANDS);
 
         // Then - every declared command has an executor...
         final Set<String> declaredWithoutExecutor = new HashSet<>(declared);

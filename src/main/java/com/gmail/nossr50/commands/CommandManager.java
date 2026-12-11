@@ -1,8 +1,5 @@
 package com.gmail.nossr50.commands;
 
-import co.aikar.commands.BukkitCommandIssuer;
-import co.aikar.commands.BukkitCommandManager;
-import co.aikar.commands.ConditionFailedException;
 import com.gmail.nossr50.commands.chat.AdminChatCommand;
 import com.gmail.nossr50.commands.chat.PartyChatCommand;
 import com.gmail.nossr50.commands.skills.PowerLevelCommand;
@@ -13,140 +10,86 @@ import com.gmail.nossr50.locale.LocaleLoader;
 import com.gmail.nossr50.mcMMO;
 import com.gmail.nossr50.util.Permissions;
 import com.gmail.nossr50.util.player.UserManager;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
-import org.bukkit.permissions.Permissible;
 import org.jetbrains.annotations.NotNull;
 
-/*
- * For now this class will only handle ACF converted commands, all other commands will be handled elsewhere
+/**
+ * Wires the commands that only exist when their feature is enabled (power level, admin chat,
+ * party chat) and holds the checks they share. The other commands are wired by
+ * {@link com.gmail.nossr50.util.commands.CommandRegistrationManager}.
  */
 public class CommandManager {
-    public static final @NotNull String MMO_DATA_LOADED = "mmoDataLoaded";
-
-    //CHAT
-    public static final @NotNull String ADMIN_CONDITION = "adminCondition";
-    public static final @NotNull String PARTY_CONDITION = "partyCondition";
-
-    //SKILLS
-    public static final @NotNull String POWER_LEVEL_CONDITION = "powerLevelCondition";
-
     private final @NotNull mcMMO pluginRef;
-    private final @NotNull BukkitCommandManager bukkitCommandManager;
 
     public CommandManager(@NotNull mcMMO pluginRef) {
         this.pluginRef = pluginRef;
-        bukkitCommandManager = new BukkitCommandManager(pluginRef);
-
-        registerConditions();
         registerCommands();
     }
 
     private void registerCommands() {
-        registerSkillCommands(); //TODO: Implement other skills not just power level
-        registerChatCommands();
+        if (mcMMO.p.getGeneralConfig().isMasterySystemEnabled()) {
+            register("mmopower", new PowerLevelCommand(this));
+        }
+
+        if (ChatConfig.getInstance().isChatEnabled()) {
+            if (ChatConfig.getInstance().isChatChannelEnabled(ChatChannel.ADMIN)) {
+                register("adminchat", new AdminChatCommand(pluginRef, this));
+            }
+            if (pluginRef.getPartyConfig().isPartyEnabled() && ChatConfig.getInstance()
+                    .isChatChannelEnabled(ChatChannel.PARTY)) {
+                register("partychat", new PartyChatCommand(pluginRef, this));
+            }
+        }
     }
 
-    private void registerSkillCommands() {
-        if (mcMMO.p.getGeneralConfig().isMasterySystemEnabled()) {
-            bukkitCommandManager.registerCommand(new PowerLevelCommand(pluginRef));
+    private void register(@NotNull String name, @NotNull CommandExecutor executor) {
+        final PluginCommand command = pluginRef.getCommand(name);
+        if (command != null) {
+            command.setExecutor(executor);
         }
     }
 
     /**
-     * Registers chat commands if the chat system is enabled
+     * Checks that the player's mcMMO data is loaded, telling them otherwise.
+     *
+     * @param player the player running the command
+     * @return the player's data, or null when it is not loaded yet
      */
-    private void registerChatCommands() {
-        if (ChatConfig.getInstance().isChatEnabled()) {
-            if (ChatConfig.getInstance().isChatChannelEnabled(ChatChannel.ADMIN)) {
-                bukkitCommandManager.registerCommand(new AdminChatCommand(pluginRef));
-            }
-            if (pluginRef.getPartyConfig().isPartyEnabled() && ChatConfig.getInstance()
-                    .isChatChannelEnabled(ChatChannel.PARTY)) {
-                bukkitCommandManager.registerCommand(new PartyChatCommand(pluginRef));
-            }
-        }
-    }
-
-    public void registerConditions() {
-        registerChatCommandConditions(); //Chat Commands
-        registerSkillConditions();
-    }
-
-    private void registerSkillConditions() {
-        bukkitCommandManager.getCommandConditions()
-                .addCondition(POWER_LEVEL_CONDITION, (context) -> {
-                    BukkitCommandIssuer issuer = context.getIssuer();
-
-                    if (issuer.getIssuer() instanceof Player) {
-                        validateLoadedData(issuer.getPlayer());
-                    } else {
-                        throw new ConditionFailedException(
-                                LocaleLoader.getString("Commands.NoConsole"));
-                    }
-                });
-    }
-
-    private void registerChatCommandConditions() {
-        // Method or Class based - Can only be used on methods
-        bukkitCommandManager.getCommandConditions().addCondition(ADMIN_CONDITION, (context) -> {
-            BukkitCommandIssuer issuer = context.getIssuer();
-
-            if (issuer.getIssuer() instanceof Player) {
-                validateLoadedData(issuer.getPlayer());
-                validateAdmin(issuer.getPlayer());
-            }
-        });
-
-        bukkitCommandManager.getCommandConditions().addCondition(MMO_DATA_LOADED, (context) -> {
-            BukkitCommandIssuer bukkitCommandIssuer = context.getIssuer();
-
-            if (bukkitCommandIssuer.getIssuer() instanceof Player) {
-                validateLoadedData(bukkitCommandIssuer.getPlayer());
-            }
-        });
-
-        bukkitCommandManager.getCommandConditions().addCondition(PARTY_CONDITION, (context) -> {
-            BukkitCommandIssuer bukkitCommandIssuer = context.getIssuer();
-
-            if (bukkitCommandIssuer.getIssuer() instanceof Player) {
-                validateLoadedData(bukkitCommandIssuer.getPlayer());
-                validatePlayerParty(bukkitCommandIssuer.getPlayer());
-                //TODO: Is there even a point in validating permission? look into this later
-                validatePermission("mcmmo.chat.partychat", bukkitCommandIssuer.getPlayer());
-            }
-        });
-    }
-
-    private void validatePermission(@NotNull String permissionNode,
-            @NotNull Permissible permissible) {
-        if (!permissible.hasPermission(permissionNode)) {
-            throw new ConditionFailedException(LocaleLoader.getString("mcMMO.NoPermission"));
-        }
-    }
-
-
-    public void validateAdmin(@NotNull Player player) {
-        if (!player.isOp() && !Permissions.adminChat(player)) {
-            throw new ConditionFailedException(
-                    "You are lacking the correct permissions to use this command.");
-        }
-    }
-
-    public void validateLoadedData(@NotNull Player player) {
-        if (UserManager.getPlayer(player) == null) {
-            throw new ConditionFailedException(LocaleLoader.getString("Profile.PendingLoad"));
-        }
-    }
-
-    public void validatePlayerParty(@NotNull Player player) {
+    public McMMOPlayer requireLoadedData(@NotNull Player player) {
         final McMMOPlayer mmoPlayer = UserManager.getPlayer(player);
-
-        if (!pluginRef.getPartyConfig().isPartyEnabled() || mmoPlayer.getParty() == null) {
-            throw new ConditionFailedException(LocaleLoader.getString("Commands.Party.None"));
+        if (mmoPlayer == null) {
+            player.sendMessage(LocaleLoader.getString("Profile.PendingLoad"));
         }
+        return mmoPlayer;
     }
 
-    public @NotNull BukkitCommandManager getBukkitCommandManager() {
-        return bukkitCommandManager;
+    /**
+     * Checks that the player may use admin chat, telling them otherwise.
+     *
+     * @param player the player running the command
+     * @return true if the player may use admin chat
+     */
+    public boolean checkAdmin(@NotNull Player player) {
+        if (player.isOp() || Permissions.adminChat(player)) {
+            return true;
+        }
+        player.sendMessage("You are lacking the correct permissions to use this command.");
+        return false;
+    }
+
+    /**
+     * Checks that parties are enabled and the player is in one, telling them otherwise.
+     *
+     * @param mmoPlayer the player running the command
+     * @return true if the player is in a party
+     */
+    public boolean checkInParty(@NotNull McMMOPlayer mmoPlayer) {
+        if (pluginRef.getPartyConfig().isPartyEnabled() && mmoPlayer.getParty() != null) {
+            return true;
+        }
+        mmoPlayer.getPlayer().sendMessage(LocaleLoader.getString("Commands.Party.None"));
+        return false;
     }
 }

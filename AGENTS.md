@@ -8,23 +8,23 @@
 ## Build & Test
 
 ```bash
-mvn clean install                  # full build (produces target/mcMMO.jar)
-mvn -DskipTests package            # fast iteration
-mvn test                           # JUnit 5 (Surefire, Mockito javaagent in pom.xml); no Docker needed
-mvn test -Psql-tests               # also runs @Tag("docker") suites; requires a running Docker daemon
-mvn test -Dtest=SomeTest           # one class; tag exclusions still apply
+./gradlew build                    # full build with tests (produces build/libs/mcMMO.jar)
+./gradlew shadowJar                # fast iteration, no tests
+./gradlew test                     # JUnit 5, Mockito javaagent wired in build.gradle.kts; no Docker needed
+./gradlew test -PsqlTests          # also runs @Tag("docker") suites; requires a running Docker daemon
+./gradlew test --tests SomeTest    # one class; tag exclusions still apply
 ```
 
-**Database changes must be tested with Docker.** Any change to database code (the `database/` package: `SQLDatabaseManager`, `FlatFileDatabaseManager`, `DatabaseManager`, conversions, queries, schema and upgrades) must pass `mvn test -Psql-tests` locally before it counts as done. Docker is required for this, not optional: the SQL suites run against real MySQL and MariaDB containers, and plain `mvn test` skips them. If Docker is not running, start it; if it cannot be started, report the change as untested rather than done. CI running the suites later does not replace running them yourself.
+**Database changes must be tested with Docker.** Any change to database code (the `database/` package: `SQLDatabaseManager`, `FlatFileDatabaseManager`, `DatabaseManager`, conversions, queries, schema and upgrades) must pass `./gradlew test -PsqlTests` locally before it counts as done. Docker is required for this, not optional: the SQL suites run against real MySQL and MariaDB containers, and plain `./gradlew test` skips them. If Docker is not running, start it; if it cannot be started, report the change as untested rather than done. CI running the suites later does not replace running them yourself.
 
-Test tags are excluded through `surefire.excludedGroups` in `pom.xml` (default `skip,stress,docker`). Profiles: `sql-tests` (adds `docker`), `stress-tests` (adds `stress`), `all-heavy-tests` (both).
+Test tags are excluded in the `test` task of `build.gradle.kts` (default `skip,stress,docker`). `-PsqlTests` runs `docker`, `-PstressTests` runs `stress`.
 
-- `docker`: `SQLDatabaseManagerTest` and `LeaderboardPlaceholderSqlIntegrationTest` (Testcontainers MySQL 8.0 and MariaDB 10.11, started once per JVM by `SharedSqlContainers`), plus `FlatFileDatabaseManagerTest`, which needs no Docker but carries the tag. Plain `mvn test` never runs it: use `-Psql-tests` when touching FlatFile code.
+- `docker`: `SQLDatabaseManagerTest` and `LeaderboardPlaceholderSqlIntegrationTest` (Testcontainers MySQL 8.0 and MariaDB 10.11, started once per JVM by `SharedSqlContainers`), plus `FlatFileDatabaseManagerTest`, which needs no Docker but carries the tag. Plain `./gradlew test` never runs it: use `-PsqlTests` when touching FlatFile code.
 - `stress`: `McMMORegionBackupStoreStressTest`.
-- CI (`.github/workflows/maven.yml`) runs `mvn verify -B -Psql-tests` on JDK 17, only when `src/**`, `pom.xml` or the workflow changes. It is a backstop, not a substitute for running the Docker suites locally.
-- Stack traces are already untrimmed (`trimStackTrace=false` in `pom.xml`).
+- CI (`.github/workflows/build.yml`) runs `./gradlew build -PsqlTests` on JDK 21, only when `src/**`, the Gradle files or the workflow change. It is a backstop, not a substitute for running the Docker suites locally.
+- Test failures print full stack traces (`exceptionFormat = FULL` in `build.gradle.kts`).
 
-Deploy locally: copy `target/mcMMO.jar` into a Spigot/Paper server's `plugins/` directory and restart.
+Deploy locally: copy `build/libs/mcMMO.jar` into a Spigot/Paper server's `plugins/` directory and restart.
 
 ---
 
@@ -36,7 +36,7 @@ Deploy locally: copy `target/mcMMO.jar` into a Spigot/Paper server's `plugins/` 
 
 **Database**: `DatabaseManagerFactory` selects `FlatFileDatabaseManager` or `SQLDatabaseManager` from config. Extension hook: `setCustomDatabaseManagerClass(...)` (third-party plugins supply their own `DatabaseManager`).
 
-**Commands**: most are Bukkit `CommandExecutor`s wired from the `COMMAND_SPECS` table in `CommandRegistrationManager`; skill commands (`/mining`, ...) are wired by a loop over `PrimarySkillType`. Three use ACF via `CommandManager.java` (`/mmopower`, `/adminchat`, `/partychat`), and ACF is unmaintained upstream. **Use Bukkit registration for all new commands.** Declare every command in `src/main/resources/plugin.yml`; `CommandRegistrationManagerTest` fails when `plugin.yml` and the wiring drift apart.
+**Commands**: most are Bukkit `CommandExecutor`s wired from the `COMMAND_SPECS` table in `CommandRegistrationManager`; skill commands (`/mining`, ...) are wired by a loop over `PrimarySkillType`. Three that exist only while their feature is enabled (`/mmopower`, `/adminchat`, `/partychat`) are wired by `CommandManager.java`. **Use Bukkit registration for all new commands.** Declare every command in `src/main/resources/plugin.yml`; `CommandRegistrationManagerTest` fails when `plugin.yml` and the wiring drift apart.
 
 **Configs & Locales**: resource files in `src/main/resources/`, loaded by classes in `com.gmail.nossr50.config` and by `LocaleLoader`. See [Codebase Patterns](#codebase-patterns) and [Locales](#locales).
 
@@ -91,7 +91,7 @@ mcMMO is highly configurable with many off-by-default features (scoreboards, har
 |-----------|-------|
 | Platforms | Spigot, Paper, Folia (`folia-supported: true` in `plugin.yml`) |
 | Minecraft versions | 1.20.5 to latest (`api-version: 1.20.5`) |
-| Compile API | `spigot-api` 1.20.5 (`spigot.version` in `pom.xml`) |
+| Compile API | `paper-api` 1.21.11 (Adventure comes from the server, not shaded). Unit tests run against `spigot-api` 1.20.5: from 1.20.6 on, `Material` needs a live server registry |
 | Java | 17 (moving to 25) |
 | API preference | Spigot API for compatibility; Paper API only when explicitly needed |
 
@@ -149,14 +149,14 @@ Some compat code may be outdated from older MC version support. Remove when the 
 
 - **Plugin reference**: `mcMMO.p` is a legacy global static. Use in existing code, but do not create new static singletons.
 - **Feature gating**: runtime toggles from `GeneralConfig` and `*Config` classes, loaded in `mcMMO.onEnable()`.
-- **Shading**: `maven-shade-plugin` bundles only the artifacts listed in its `<artifactSet><includes>` and relocates them under `com.gmail.nossr50.mcmmo` (Kyori, ACF, bStats, FoliaLib, scoreboard-library, Tomcat JDBC). A new runtime dependency must be added to that list and relocated, or it is missing from the jar.
+- **Shading**: the Shadow plugin bundles the `implementation`/`runtimeOnly` dependencies (FoliaLib, scoreboard-library, Tomcat JDBC) and relocates them under `com.gmail.nossr50.mcmmo` (`shadowJar` in `build.gradle.kts`). Adventure is the server's own; ACF and bStats are gone. A new runtime dependency needs a relocation there.
 - **Locale caching**: `LocaleLoader` (immutable snapshot with a `ConcurrentHashMap` cache) and `StringUtils` (`ConcurrentHashMap` caches) are Folia-safe; keep them that way.
-- **External integrations** (optional, detected via PluginManager): PlaceholderAPI, WorldGuard, HealthBar (disables mcMMO's health bars), ProjectKorra (startup warning; zero-damage combat events are skipped). ProtocolLib is declared in `plugin.yml` and `pom.xml`, but no code uses it.
+- **External integrations** (optional, detected via PluginManager): PlaceholderAPI, WorldGuard, HealthBar (disables mcMMO's health bars), ProjectKorra (startup warning; zero-damage combat events are skipped). ProtocolLib is declared in `plugin.yml`, but no code uses it.
 - **API stability**: mcMMO is a dependency for many plugins. Never remove or change public method signatures without first deprecating them and providing alternatives.
 
 ### Locales
 
-- Files: `src/main/resources/locale/locale_*.properties`, UTF-8 with raw characters (no `\u` escapes), Maven-filtered like the YAML resources.
+- Files: `src/main/resources/locale/locale_*.properties`, UTF-8 with raw characters (no `\u` escapes), copied to `com/gmail/nossr50/locale/` by `processResources`.
 - Lookup order: the server's `locale_override.properties`, then the configured locale, then `locale_en_US.properties`. A key missing everywhere renders as `!Key!` and logs a warning. Add new keys to `locale_en_US.properties` only; other locales fall back until translated.
 - Removing a key: delete it from every `locale_*.properties` in the same change.
 - Arguments are `MessageFormat` placeholders (`{0}`); `LocaleLoader` escapes single quotes, so write apostrophes normally. Use `&X` color codes like the surrounding entries.
@@ -164,7 +164,7 @@ Some compat code may be outdated from older MC version support. Remove when the 
 
 ### Changelog
 
-`Changelog.txt` is plain text: newest `Version x.x.xxx` block first, matching the `pom.xml` `<version>` without `-SNAPSHOT`, one change per four-space-indented line. `(API)` lines go near the end of the block and `(Codebase)` lines last; longer explanations go in a `NOTES:` section referenced by `(See notes)`. Credit contributors with `(Thanks name)` and never drop existing credits. Full rules: `.github/skills/mcmmo-changelog-writing/SKILL.md`.
+`Changelog.txt` is plain text: newest `Version x.x.xxx` block first, matching `version` in `build.gradle.kts` without `-SNAPSHOT`, one change per four-space-indented line. `(API)` lines go near the end of the block and `(Codebase)` lines last; longer explanations go in a `NOTES:` section referenced by `(See notes)`. Credit contributors with `(Thanks name)` and never drop existing credits. Full rules: `.github/skills/mcmmo-changelog-writing/SKILL.md`.
 
 Other task-specific agent skills (bug-report investigation, versioned API checks, Spigot/Paper implementation lookup, inventory API decisions) live in `.github/skills/*/SKILL.md`. Read the matching one before such a task.
 
@@ -196,8 +196,8 @@ Other task-specific agent skills (bug-report investigation, versioned API checks
 
 | Task | Steps |
 |------|-------|
-| Add a command | Create a `CommandExecutor` in `commands/`, add a `spec(...)` entry to `COMMAND_SPECS` in `CommandRegistrationManager` (description key `Commands.Description.<name>`), declare it in `src/main/resources/plugin.yml`. **Do not use ACF.** |
-| Add DB behavior | Add the method to the `DatabaseManager` interface with a `default` body so third-party managers keep working (see `getStoredUsersWithUUIDs`), then implement it in both `FlatFileDatabaseManager` and `SQLDatabaseManager`. Run `mvn test -Psql-tests` (Docker required). |
+| Add a command | Create a `CommandExecutor` in `commands/`, add a `spec(...)` entry to `COMMAND_SPECS` in `CommandRegistrationManager` (description key `Commands.Description.<name>`), declare it in `src/main/resources/plugin.yml`. |
+| Add DB behavior | Add the method to the `DatabaseManager` interface with a `default` body so third-party managers keep working (see `getStoredUsersWithUUIDs`), then implement it in both `FlatFileDatabaseManager` and `SQLDatabaseManager`. Run `./gradlew test -PsqlTests` (Docker required). |
 | Add config option | Add the key + default value to the appropriate `src/main/resources/*.yml` file, then expose it via a public getter that passes the same default in the corresponding `*Config.java` class (e.g., `GeneralConfig`). New standalone config classes are rarely needed. Dead keys are deleted from the default YAML outright; deprecation cycles are for the Java API only. |
 | Add a listener | Add the handler method to an existing listener in `listeners/`. New listener classes are rarely needed; the existing ones cover broad categories. |
 | Support new MC blocks/items | Add lowercase key strings to the relevant `MaterialMapStore` sets and XP / bonus-drop entries to `experience.yml` / `config.yml`. Never reference `Material` constants newer than the compile API. |
@@ -211,11 +211,11 @@ All paths relative to `src/main/java/com/gmail/nossr50/` unless noted otherwise.
 | File | Purpose |
 |------|---------|
 | `mcMMO.java` | Plugin lifecycle |
-| `pom.xml` *(project root)* | Build, shading, relocations, resource filtering, test tag profiles |
-| `.github/workflows/maven.yml` *(project root)* | CI build and test |
+| `build.gradle.kts` *(project root)* | Build, shading, relocations, resource filtering, test tags |
+| `.github/workflows/build.yml` *(project root)* | CI build and test |
 | `src/main/resources/plugin.yml` *(project root)* | Plugin metadata, commands, permissions |
 | `util/commands/CommandRegistrationManager.java` | Bukkit command registration (primary) |
-| `commands/CommandManager.java` | ACF setup (legacy, limited use) |
+| `commands/CommandManager.java` | Feature-gated commands (`/mmopower`, `/adminchat`, `/partychat`) |
 | `config/BukkitConfig.java` | Base class for config loading and default-key copying |
 | `database/DatabaseManagerFactory.java` | DB selection and extension hook |
 | `datatypes/player/McMMOPlayer.java` | Online player state |
@@ -257,8 +257,8 @@ All paths relative to `src/main/java/com/gmail/nossr50/` unless noted otherwise.
 4. **Thread safety is required.** mcMMO runs on Folia. Use `ConcurrentHashMap` or equivalent for shared mutable state.
 5. **Use FoliaLib for scheduling.** Never use the Bukkit scheduler directly.
 6. **Always add unit tests** for new or changed code.
-7. **Run the Docker suites for database changes.** `mvn test -Psql-tests` with Docker running is mandatory for any change to database code; see [Build & Test](#build--test).
+7. **Run the Docker suites for database changes.** `./gradlew test -PsqlTests` with Docker running is mandatory for any change to database code; see [Build & Test](#build--test).
 8. **Respect config toggles.** Check `GeneralConfig` and `*Config` classes before implementing feature-dependent logic.
 9. **Respect event cancellation.** After firing events, check `isCancelled()` and honor modifications from other plugins.
 10. **Use existing static managers** (`mcMMO.p`, etc.) when touching existing code, but do not create new static singletons.
-11. **Shade new dependencies.** Add them to the shade `artifactSet` and follow the existing relocation patterns in `pom.xml`.
+11. **Shade new dependencies.** Add a relocation in `shadowJar` (`build.gradle.kts`) like the existing ones.

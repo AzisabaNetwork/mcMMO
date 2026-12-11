@@ -1,57 +1,51 @@
 package com.gmail.nossr50.commands.chat;
 
-import co.aikar.commands.BaseCommand;
-import co.aikar.commands.BukkitCommandIssuer;
-import co.aikar.commands.annotation.CommandAlias;
-import co.aikar.commands.annotation.CommandPermission;
-import co.aikar.commands.annotation.Conditions;
-import co.aikar.commands.annotation.Default;
 import com.gmail.nossr50.commands.CommandManager;
 import com.gmail.nossr50.datatypes.chat.ChatChannel;
 import com.gmail.nossr50.datatypes.player.McMMOPlayer;
 import com.gmail.nossr50.mcMMO;
-import com.gmail.nossr50.util.player.UserManager;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-@CommandPermission("mcmmo.chat.adminchat")
-@CommandAlias("ac|a|adminchat|achat") //Kept for historical reasons
-public class AdminChatCommand extends BaseCommand {
+/**
+ * {@code /adminchat} (permission {@code mcmmo.chat.adminchat} in plugin.yml): toggles admin chat,
+ * or sends the arguments to it.
+ */
+public class AdminChatCommand implements CommandExecutor {
     private final @NotNull mcMMO pluginRef;
+    private final @NotNull CommandManager commandManager;
 
-    public AdminChatCommand(@NotNull mcMMO pluginRef) {
+    public AdminChatCommand(@NotNull mcMMO pluginRef, @NotNull CommandManager commandManager) {
         this.pluginRef = pluginRef;
+        this.commandManager = commandManager;
     }
 
-    @Default
-    @Conditions(CommandManager.ADMIN_CONDITION)
-    public void processCommand(String[] args) {
-        final BukkitCommandIssuer bukkitCommandIssuer = (BukkitCommandIssuer) getCurrentCommandIssuer();
-        if (args == null || args.length == 0) {
-            //Process with no arguments
-            if (bukkitCommandIssuer.isPlayer()) {
-                final McMMOPlayer mmoPlayer = UserManager.getPlayer(
-                        bukkitCommandIssuer.getPlayer());
-                pluginRef.getChatManager().setOrToggleChatChannel(mmoPlayer, ChatChannel.ADMIN);
-            } else {
-                //Not support for console
-                mcMMO.p.getLogger()
-                        .info("You cannot switch chat channels as console, please provide full arguments.");
-            }
-        } else {
-            if (bukkitCommandIssuer.isPlayer()) {
-                final McMMOPlayer mmoPlayer = UserManager.getPlayer(
-                        bukkitCommandIssuer.getPlayer());
-
-                if (mmoPlayer == null) {
-                    return;
-                }
-
-                //Message contains the original command so it needs to be passed to this method to trim it
-                pluginRef.getChatManager().processPlayerMessage(mmoPlayer, args, ChatChannel.ADMIN);
+    @Override
+    public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
+            @NotNull String label, @NotNull String[] args) {
+        if (!(sender instanceof Player player)) {
+            if (args.length == 0) {
+                mcMMO.p.getLogger().info("You cannot switch chat channels as console,"
+                        + " please provide full arguments.");
             } else {
                 pluginRef.getChatManager().processConsoleMessage(args);
             }
-            //Arguments are greater than 0, therefore directly send message and skip toggles
+            return true;
         }
+
+        final McMMOPlayer mmoPlayer = commandManager.requireLoadedData(player);
+        if (mmoPlayer == null || !commandManager.checkAdmin(player)) {
+            return true;
+        }
+
+        if (args.length == 0) {
+            pluginRef.getChatManager().setOrToggleChatChannel(mmoPlayer, ChatChannel.ADMIN);
+        } else {
+            pluginRef.getChatManager().processPlayerMessage(mmoPlayer, args, ChatChannel.ADMIN);
+        }
+        return true;
     }
 }

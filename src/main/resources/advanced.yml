@@ -13,9 +13,6 @@
 #
 #  Settings for the Skills
 ###
-# Enables anonymous statistics
-Metrics:
-    bstats: true
 Feedback:
     PlayerTips: true
     SkillCommand:

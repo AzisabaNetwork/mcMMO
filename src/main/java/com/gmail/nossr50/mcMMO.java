@@ -74,6 +74,7 @@ import com.gmail.nossr50.util.player.UserManager;
 import com.gmail.nossr50.util.scoreboards.ScoreboardManager;
 import com.gmail.nossr50.util.skills.RankUtils;
 import com.gmail.nossr50.util.skills.SkillTools;
+import com.gmail.nossr50.util.text.Audiences;
 import com.gmail.nossr50.util.upgrade.UpgradeManager;
 import com.gmail.nossr50.worldguard.WorldGuardManager;
 import com.tcoded.folialib.FoliaLib;
@@ -85,10 +86,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
-import net.kyori.adventure.platform.bukkit.BukkitAudiences;
 import net.shatteredlands.shatt.backup.ZipLibrary;
-import org.bstats.bukkit.Metrics;
-import org.bstats.charts.SimplePie;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
@@ -111,7 +109,7 @@ public class mcMMO extends JavaPlugin {
     private static PlayerLevelUtils playerLevelUtils;
     private static TransientMetadataTools transientMetadataTools;
     private static ChatManager chatManager;
-    private static CommandManager commandManager; //ACF
+    private static CommandManager commandManager;
     private static TransientEntityTracker transientEntityTracker;
     private static MinecraftGameVersion minecraftGameVersion;
 
@@ -120,7 +118,7 @@ public class mcMMO extends JavaPlugin {
     private static boolean serverShutdownExecuted = false;
 
     /* Adventure */
-    private static BukkitAudiences audiences;
+    private static Audiences audiences;
 
     /* Blacklist */
     private static WorldBlacklist worldBlacklist;
@@ -365,21 +363,6 @@ public class mcMMO extends JavaPlugin {
                 //Populate Ranked Skill Maps (DO THIS LAST)
                 RankUtils.populateRanks();
             }
-
-            //If anonymous statistics are enabled then use them
-            Metrics metrics;
-
-            if (generalConfig.getIsMetricsEnabled()) {
-                metrics = new Metrics(this, 3894);
-                metrics.addCustomChart(
-                        new SimplePie("version", () -> getDescription().getVersion()));
-
-                if (generalConfig.getIsRetroMode()) {
-                    metrics.addCustomChart(new SimplePie("leveling_system", () -> "Retro"));
-                } else {
-                    metrics.addCustomChart(new SimplePie("leveling_system", () -> "Standard"));
-                }
-            }
         } catch (Throwable t) {
             getLogger().log(Level.SEVERE, "There was an error while enabling mcMMO!", t);
 
@@ -400,8 +383,7 @@ public class mcMMO extends JavaPlugin {
         //Init the blacklist
         worldBlacklist = new WorldBlacklist(this);
 
-        //Set up Adventure's audiences
-        audiences = BukkitAudiences.create(this);
+        audiences = new Audiences();
 
         transientMetadataTools = new TransientMetadataTools(this);
 
@@ -885,7 +867,7 @@ public class mcMMO extends JavaPlugin {
         return worldBlacklist;
     }
 
-    public static BukkitAudiences getAudiences() {
+    public static Audiences getAudiences() {
         return audiences;
     }
 

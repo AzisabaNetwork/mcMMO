@@ -22,6 +22,7 @@ import com.gmail.nossr50.events.skills.McMMOPlayerNotificationEvent;
 import com.gmail.nossr50.mcMMO;
 import com.gmail.nossr50.util.sounds.SoundManager;
 import com.gmail.nossr50.util.sounds.SoundType;
+import com.gmail.nossr50.util.text.Audiences;
 import com.gmail.nossr50.util.text.McMMOMessageType;
 import com.gmail.nossr50.util.text.TextComponentFactory;
 import java.io.File;
@@ -32,7 +33,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.logging.Logger;
 import net.kyori.adventure.audience.Audience;
-import net.kyori.adventure.platform.bukkit.BukkitAudiences;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -70,7 +70,7 @@ class NotificationManagerTest {
     private AdvancedConfig advancedConfig;
     private Server server;
     private PluginManager pluginManager;
-    private BukkitAudiences audiences;
+    private Audiences audiences;
     private Audience audience;
     private Player player;
     private Location playerLocation;
@@ -91,7 +91,7 @@ class NotificationManagerTest {
         when(mmoPlayer.getPlayer()).thenReturn(player);
         when(mmoPlayer.useChatNotifications()).thenReturn(true);
 
-        audiences = mock(BukkitAudiences.class);
+        audiences = mock(Audiences.class);
         audience = mock(Audience.class);
         when(audiences.player(player)).thenReturn(audience);
         mockedMcMMO.when(mcMMO::getAudiences).thenReturn(audiences);
