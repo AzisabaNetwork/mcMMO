@@ -207,8 +207,8 @@ class HerbalismManagerTest extends MMOTestEnvironment {
                         createStorageStack(Material.RED_MUSHROOM)});
         final BlockState blockState = mock(BlockState.class);
 
-        when(playerInventory.contains(Material.BROWN_MUSHROOM, 1)).thenReturn(true);
-        when(playerInventory.contains(Material.RED_MUSHROOM, 1)).thenReturn(true);
+        when(playerInventory.contains(Material.BROWN_MUSHROOM)).thenReturn(true);
+        when(playerInventory.contains(Material.RED_MUSHROOM)).thenReturn(true);
         when(playerInventory.getStorageContents()).thenAnswer(invocation -> storageContents.get());
         doAnswer(invocation -> {
             final ItemStack[] updatedStorage = invocation.getArgument(0);

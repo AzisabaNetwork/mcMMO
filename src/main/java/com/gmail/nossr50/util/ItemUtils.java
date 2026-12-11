@@ -137,14 +137,30 @@ public final class ItemUtils {
      * @return true if the player has the item in their inventory or offhand, false otherwise
      */
     public static boolean hasItemIncludingOffHand(Player player, Material material) {
-        // Checks main inventory / item bar
-        boolean containsInMain = player.getInventory().contains(material);
-
-        if (containsInMain) {
-            return true;
+        final PlayerInventory playerInventory = player.getInventory();
+        final ItemStack offHandItem = playerInventory.getItemInOffHand();
+        if (!playerInventory.contains(material) && offHandItem.getType() != material) {
+            return false;
         }
 
-        return player.getInventory().getItemInOffHand().getType() == material;
+        // A Storage Box of the material only counts while it holds some
+        final ItemStack[] storageContents = playerInventory.getStorageContents();
+        if (storageContents != null) {
+            for (final ItemStack storedItem : storageContents) {
+                if (isConsumable(storedItem, material)) {
+                    return true;
+                }
+            }
+        }
+        return isConsumable(offHandItem, material);
+    }
+
+    private static boolean isConsumable(@Nullable ItemStack item, @NotNull Material material) {
+        if (item == null || item.getType() != material) {
+            return false;
+        }
+        return !StorageBoxItems.isStorageBox(item)
+                || StorageBoxItems.getStoredAmount(item, material) > 0;
     }
 
     /**
@@ -157,7 +173,14 @@ public final class ItemUtils {
     public static void removeItemIncludingOffHand(@NotNull Player player,
             @NotNull Material material, int amount) {
         final PlayerInventory playerInventory = player.getInventory();
-        int remainingAmount = removeItemFromStorageByMaterial(playerInventory, material, amount);
+        // Storage Boxes first: taking the box itself would delete everything stored in it
+        int remainingAmount = takeFromStorageBoxes(playerInventory, material, amount);
+
+        if (remainingAmount <= 0) {
+            return;
+        }
+
+        remainingAmount = removeItemFromStorageByMaterial(playerInventory, material, remainingAmount);
 
         if (remainingAmount <= 0) {
             return;
@@ -165,7 +188,7 @@ public final class ItemUtils {
 
         // Check off-hand
         final ItemStack offHandItem = playerInventory.getItemInOffHand();
-        if (offHandItem.getType() == material) {
+        if (offHandItem.getType() == material && !StorageBoxItems.isStorageBox(offHandItem)) {
             int newAmount = offHandItem.getAmount() - remainingAmount;
             if (newAmount > 0) {
                 offHandItem.setAmount(newAmount);
@@ -173,6 +196,31 @@ public final class ItemUtils {
                 playerInventory.setItemInOffHand(new ItemStack(Material.AIR));
             }
         }
+    }
+
+    private static int takeFromStorageBoxes(@NotNull PlayerInventory playerInventory,
+            @NotNull Material material, int amount) {
+        final ItemStack[] storageContents = playerInventory.getStorageContents();
+        int remainingAmount = amount;
+
+        if (storageContents != null) {
+            for (int i = 0; i < storageContents.length && remainingAmount > 0; i++) {
+                final ItemStack storedItem = storageContents[i];
+                if (StorageBoxItems.getStoredAmount(storedItem, material) <= 0) {
+                    continue;
+                }
+                remainingAmount -= (int) StorageBoxItems.take(storedItem, material, remainingAmount);
+                playerInventory.setItem(i, storedItem);
+            }
+        }
+
+        final ItemStack offHandItem = playerInventory.getItemInOffHand();
+        if (remainingAmount > 0 && StorageBoxItems.getStoredAmount(offHandItem, material) > 0) {
+            remainingAmount -= (int) StorageBoxItems.take(offHandItem, material, remainingAmount);
+            playerInventory.setItemInOffHand(offHandItem);
+        }
+
+        return remainingAmount;
     }
 
     private static int removeItemFromStorageByMaterial(@NotNull PlayerInventory playerInventory,
@@ -184,7 +232,8 @@ public final class ItemUtils {
         for (int i = 0; i < storageContents.length && remainingAmount > 0; i++) {
             final ItemStack storedItem = storageContents[i];
 
-            if (storedItem == null || storedItem.getType() != material) {
+            if (storedItem == null || storedItem.getType() != material
+                    || StorageBoxItems.isStorageBox(storedItem)) {
                 continue;
             }
 

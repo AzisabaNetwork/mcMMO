@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,10 +26,13 @@ import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.FurnaceRecipe;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,6 +84,99 @@ class ItemUtilsTest extends MMOTestEnvironment {
         assertNull(storageContents.get()[0],
                 "Material-based removal should consume the renamed seed from storage.");
         verify(playerInventory, never()).removeItem(any(ItemStack.class));
+    }
+
+    @Test
+    void removeItemIncludingOffHandShouldTakeFromStorageBoxInsteadOfDeletingIt() {
+        // Given - a Storage Box of 5 wheat seeds (itself a WHEAT_SEEDS item) before plain seeds
+        final ItemStack box = createStorageBox(Material.WHEAT_SEEDS, 5);
+        final ItemStack plainSeeds = createRenamedSeedStack();
+        final AtomicReference<ItemStack[]> storageContents = new AtomicReference<>(
+                new ItemStack[]{box, plainSeeds});
+        mockStorage(storageContents);
+
+        // When - one seed is consumed
+        ItemUtils.removeItemIncludingOffHand(player, Material.WHEAT_SEEDS, 1);
+
+        // Then - the box stays and holds one seed less
+        assertSame(box, storageContents.get()[0]);
+        verify(storageData(box)).set(STORAGE_BOX_AMOUNT, PersistentDataType.LONG, 4L);
+        verify(playerInventory).setItem(0, box);
+        // And - the plain seeds are untouched
+        assertSame(plainSeeds, storageContents.get()[1]);
+        verify(playerInventory, never()).setStorageContents(any(ItemStack[].class));
+    }
+
+    @Test
+    void removeItemIncludingOffHandShouldSkipEmptyStorageBox() {
+        // Given - an empty Storage Box of wheat seeds before plain seeds
+        final ItemStack emptyBox = createStorageBox(Material.WHEAT_SEEDS, 0);
+        final AtomicReference<ItemStack[]> storageContents = new AtomicReference<>(
+                new ItemStack[]{emptyBox, createRenamedSeedStack()});
+        mockStorage(storageContents);
+
+        // When - one seed is consumed
+        ItemUtils.removeItemIncludingOffHand(player, Material.WHEAT_SEEDS, 1);
+
+        // Then - the plain seed is used and the empty box is kept
+        assertSame(emptyBox, storageContents.get()[0]);
+        assertNull(storageContents.get()[1]);
+        verify(playerInventory, never()).setItem(anyInt(), any(ItemStack.class));
+    }
+
+    @Test
+    void hasItemIncludingOffHandShouldNotCountEmptyStorageBox() {
+        // Given - only an empty Storage Box of wheat seeds
+        final AtomicReference<ItemStack[]> storageContents = new AtomicReference<>(
+                new ItemStack[]{createStorageBox(Material.WHEAT_SEEDS, 0)});
+        mockStorage(storageContents);
+        when(playerInventory.contains(Material.WHEAT_SEEDS)).thenReturn(true);
+
+        // When / Then - there is nothing to replant with
+        assertFalse(ItemUtils.hasItemIncludingOffHand(player, Material.WHEAT_SEEDS));
+    }
+
+    @Test
+    void hasItemIncludingOffHandShouldCountFilledStorageBox() {
+        // Given - only a Storage Box holding wheat seeds
+        final AtomicReference<ItemStack[]> storageContents = new AtomicReference<>(
+                new ItemStack[]{createStorageBox(Material.WHEAT_SEEDS, 3)});
+        mockStorage(storageContents);
+        when(playerInventory.contains(Material.WHEAT_SEEDS)).thenReturn(true);
+
+        // When / Then - the stored seeds can be used
+        assertTrue(ItemUtils.hasItemIncludingOffHand(player, Material.WHEAT_SEEDS));
+    }
+
+    private static final NamespacedKey STORAGE_BOX_TYPE = NamespacedKey.fromString("storagebox:type");
+    private static final NamespacedKey STORAGE_BOX_AMOUNT = NamespacedKey.fromString("storagebox:amount");
+
+    private void mockStorage(AtomicReference<ItemStack[]> storageContents) {
+        when(playerInventory.getStorageContents()).thenAnswer(invocation -> storageContents.get());
+        doAnswer(invocation -> {
+            storageContents.set(invocation.getArgument(0));
+            return null;
+        }).when(playerInventory).setStorageContents(any(ItemStack[].class));
+        when(playerInventory.getItemInOffHand()).thenReturn(new ItemStack(Material.AIR));
+    }
+
+    private ItemStack createStorageBox(Material material, long amount) {
+        final ItemStack box = mock(ItemStack.class);
+        final ItemMeta meta = mock(ItemMeta.class);
+        final PersistentDataContainer data = mock(PersistentDataContainer.class);
+        when(box.getType()).thenReturn(material);
+        when(box.getAmount()).thenReturn(1);
+        when(box.hasItemMeta()).thenReturn(true);
+        when(box.getItemMeta()).thenReturn(meta);
+        when(meta.getPersistentDataContainer()).thenReturn(data);
+        when(data.has(eq(STORAGE_BOX_TYPE), eq(PersistentDataType.STRING))).thenReturn(true);
+        when(data.get(STORAGE_BOX_TYPE, PersistentDataType.STRING)).thenReturn(material.name());
+        when(data.get(STORAGE_BOX_AMOUNT, PersistentDataType.LONG)).thenReturn(amount);
+        return box;
+    }
+
+    private static PersistentDataContainer storageData(ItemStack box) {
+        return box.getItemMeta().getPersistentDataContainer();
     }
 
     private ItemStack createRenamedSeedStack() {

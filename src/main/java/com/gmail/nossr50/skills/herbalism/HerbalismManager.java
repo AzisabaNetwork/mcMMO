@@ -838,16 +838,15 @@ public class HerbalismManager extends SkillManager {
      * @return true if the ability was successful, false otherwise
      */
     public boolean processShroomThumb(BlockState blockState) {
-        PlayerInventory playerInventory = getPlayer().getInventory();
-
-        if (!playerInventory.contains(Material.BROWN_MUSHROOM, 1)) {
+        // Same lookup as the removal below, so an empty Storage Box of mushrooms does not count
+        if (!hasItemIncludingOffHand(getPlayer(), Material.BROWN_MUSHROOM)) {
             NotificationManager.sendPlayerInformation(getPlayer(),
                     NotificationType.REQUIREMENTS_NOT_MET, "Skills.NeedMore",
                     StringUtils.getPrettyMaterialString(Material.BROWN_MUSHROOM));
             return false;
         }
 
-        if (!playerInventory.contains(Material.RED_MUSHROOM, 1)) {
+        if (!hasItemIncludingOffHand(getPlayer(), Material.RED_MUSHROOM)) {
             NotificationManager.sendPlayerInformation(getPlayer(),
                     NotificationType.REQUIREMENTS_NOT_MET, "Skills.NeedMore",
                     StringUtils.getPrettyMaterialString(Material.RED_MUSHROOM));
