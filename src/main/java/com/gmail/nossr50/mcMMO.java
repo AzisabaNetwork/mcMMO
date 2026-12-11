@@ -144,7 +144,6 @@ public class mcMMO extends JavaPlugin {
     private @Nullable PapiExpansion papiExpansion;
 
     // API checks
-    private static boolean serverAPIOutdated = false;
 
     // Config Validation Check
     public boolean noErrorsInConfigFiles = true;
@@ -269,100 +268,82 @@ public class mcMMO extends JavaPlugin {
                     mcMMO.getUsersFilePath(), getLogger(),
                     purgeTime, mcMMO.p.getAdvancedConfig().getStartingLevel());
 
-            //Check for the newer API and tell them what to do if its missing
-            checkForOutdatedAPI();
-
-            if (serverAPIOutdated) {
-                foliaLib.getScheduler().runTimer(
-                        () -> getLogger().severe(
-                                "You are potentially running an outdated version of your server software"
-                                        + ", mcMMO will not work unless you update to a newer version!"),
-                        20, 20 * 60 * 30);
-                if (!minecraftGameVersion.isAtLeast(1, 20, 5)) {
-                    foliaLib.getScheduler().runTimer(
-                            () -> getLogger().severe(
-                                    "This version of mcMMO requires at least Minecraft 1.20.5 to"
-                                            + " function properly, please update your software or use an older version of mcMMO!"),
-                            20, 20 * 60 * 30);
-                }
-            } else {
-                // Load the packet-based scoreboard library before registering events/commands
-                // that may touch ScoreboardManager. Guarded by the same config as onDisable's
-                // teardown; falls back to a no-op library on unsupported server versions.
-                if (generalConfig.getScoreboardsEnabled()) {
-                    ScoreboardManager.init();
-                }
-
-                registerEvents();
-                registerCoreSkills();
-                registerCustomRecipes();
-
-                if (partyConfig.isPartyEnabled()) {
-                    partyManager = new PartyManager(this);
-                    partyManager.loadParties();
-                }
-
-                formulaManager = new FormulaManager();
-
-                for (Player player : getServer().getOnlinePlayers()) {
-                    getFoliaLib().getScheduler().runLaterAsync(
-                            new PlayerProfileLoadingTask(player),
-                            1); // 1 Tick delay to ensure the player is marked as online before we begin loading
-                }
-
-                LogUtils.debug(mcMMO.p.getLogger(),
-                        "Version " + getDescription().getVersion() + " is enabled!");
-
-                scheduleTasks();
-                CommandRegistrationManager.registerCommands();
-
-                chunkManager = ChunkManagerFactory.getChunkManager(); // Get our ChunkletManager
-
-                if (PersistentDataConfig.getInstance().useBlockTracker()
-                        && generalConfig.getRegionDataMigrationBackupsEnabled()) {
-                    long migrationRestoreTotalNanos = 0L;
-                    int migrationRestoreWorldsWithWork = 0;
-                    boolean migrationAnnouncementLogged = false;
-
-                    for (org.bukkit.World loadedWorld : getServer().getWorlds()) {
-                        if (WorldBlacklist.isWorldBlacklisted(loadedWorld)) {
-                            continue;
-                        }
-
-                        final long migrationRestoreStartNanos = System.nanoTime();
-                        final boolean restoreApplied = McMMORegionBackupStore.restoreWorld(
-                                loadedWorld, getLogger(), getDataFolder().toPath());
-                        final long migrationRestoreElapsedNanos =
-                                System.nanoTime() - migrationRestoreStartNanos;
-
-                        if (!restoreApplied) {
-                            continue;
-                        }
-
-                        if (!migrationAnnouncementLogged) {
-                            getLogger().info("Detected Paper world migration, starting data "
-                                    + "migration for mcMMO region files...");
-                            migrationAnnouncementLogged = true;
-                        }
-
-                        migrationRestoreTotalNanos += migrationRestoreElapsedNanos;
-                        migrationRestoreWorldsWithWork++;
-                    }
-
-                    if (migrationRestoreWorldsWithWork > 0) {
-                        getLogger().info("[RegionDataMigration] total restore time across "
-                                + migrationRestoreWorldsWithWork + " world(s): "
-                                + formatDurationHms(migrationRestoreTotalNanos));
-                    }
-                }
-
-                if (generalConfig.getPTPCommandWorldPermissions()) {
-                    Permissions.generateWorldTeleportPermissions();
-                }
-
-                //Populate Ranked Skill Maps (DO THIS LAST)
-                RankUtils.populateRanks();
+            // Load the packet-based scoreboard library before registering events/commands
+            // that may touch ScoreboardManager. Guarded by the same config as onDisable's
+            // teardown; falls back to a no-op library on unsupported server versions.
+            if (generalConfig.getScoreboardsEnabled()) {
+                ScoreboardManager.init();
             }
+
+            registerEvents();
+            registerCoreSkills();
+            registerCustomRecipes();
+
+            if (partyConfig.isPartyEnabled()) {
+                partyManager = new PartyManager(this);
+                partyManager.loadParties();
+            }
+
+            formulaManager = new FormulaManager();
+
+            for (Player player : getServer().getOnlinePlayers()) {
+                getFoliaLib().getScheduler().runLaterAsync(
+                        new PlayerProfileLoadingTask(player),
+                        1); // 1 Tick delay to ensure the player is marked as online before we begin loading
+            }
+
+            LogUtils.debug(mcMMO.p.getLogger(),
+                    "Version " + getDescription().getVersion() + " is enabled!");
+
+            scheduleTasks();
+            CommandRegistrationManager.registerCommands();
+
+            chunkManager = ChunkManagerFactory.getChunkManager(); // Get our ChunkletManager
+
+            if (PersistentDataConfig.getInstance().useBlockTracker()
+                    && generalConfig.getRegionDataMigrationBackupsEnabled()) {
+                long migrationRestoreTotalNanos = 0L;
+                int migrationRestoreWorldsWithWork = 0;
+                boolean migrationAnnouncementLogged = false;
+
+                for (org.bukkit.World loadedWorld : getServer().getWorlds()) {
+                    if (WorldBlacklist.isWorldBlacklisted(loadedWorld)) {
+                        continue;
+                    }
+
+                    final long migrationRestoreStartNanos = System.nanoTime();
+                    final boolean restoreApplied = McMMORegionBackupStore.restoreWorld(
+                            loadedWorld, getLogger(), getDataFolder().toPath());
+                    final long migrationRestoreElapsedNanos =
+                            System.nanoTime() - migrationRestoreStartNanos;
+
+                    if (!restoreApplied) {
+                        continue;
+                    }
+
+                    if (!migrationAnnouncementLogged) {
+                        getLogger().info("Detected Paper world migration, starting data "
+                                + "migration for mcMMO region files...");
+                        migrationAnnouncementLogged = true;
+                    }
+
+                    migrationRestoreTotalNanos += migrationRestoreElapsedNanos;
+                    migrationRestoreWorldsWithWork++;
+                }
+
+                if (migrationRestoreWorldsWithWork > 0) {
+                    getLogger().info("[RegionDataMigration] total restore time across "
+                            + migrationRestoreWorldsWithWork + " world(s): "
+                            + formatDurationHms(migrationRestoreTotalNanos));
+                }
+            }
+
+            if (generalConfig.getPTPCommandWorldPermissions()) {
+                Permissions.generateWorldTeleportPermissions();
+            }
+
+            //Populate Ranked Skill Maps (DO THIS LAST)
+            RankUtils.populateRanks();
         } catch (Throwable t) {
             getLogger().log(Level.SEVERE, "There was an error while enabling mcMMO!", t);
 
@@ -414,22 +395,6 @@ public class mcMMO extends JavaPlugin {
 
     public static MaterialMapStore getMaterialMapStore() {
         return materialMapStore;
-    }
-
-    private void checkForOutdatedAPI() {
-        try {
-            Class<?> blockDropItemEvent = Class.forName(
-                    "org.bukkit.event.block.BlockDropItemEvent");
-            blockDropItemEvent.getMethod("getItems");
-            Class.forName("net.md_5.bungee.api.chat.BaseComponent");
-            // 1.20.4 checks
-            Class<?> entityDamageEvent = Class.forName("org.bukkit.event.entity.EntityDamageEvent");
-            entityDamageEvent.getMethod("getDamageSource");
-        } catch (ClassNotFoundException | NoSuchMethodException e) {
-            serverAPIOutdated = true;
-            getLogger().severe(
-                    "Your server software is missing APIs that mcMMO requires to function properly, please update your server software!");
-        }
     }
 
     @Override
