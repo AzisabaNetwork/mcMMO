@@ -1,3 +1,14 @@
+Version 2.3.004
+    Green Thumb and Shroom Thumb now take seeds and mushrooms from Storage Boxes instead of consuming the box item
+    Configs are no longer saved on every startup, which duplicated their comments over time and slowed startup down (#4702)
+    Configs whose comments were already duplicated are repaired once on startup
+    mcMMO no longer writes copies of its configs to the defaults folder
+    mcMMO now requires Paper or Folia 1.21.11
+    Removed bStats metrics (Metrics.bstats in advanced.yml is gone)
+    (Codebase) Build with Gradle (Kotlin DSL) instead of Maven
+    (Codebase) Use Adventure from the server instead of shading it, and replace ACF with plain Bukkit commands
+    (Codebase) Use HikariCP instead of Tomcat JDBC for MySQL connection pools
+
 Version 2.3.003
     Added compatibility for new blocks, items, and mobs from Minecraft 26.4 (Deep Freeze) to mcMMO
     Added the Potion of Freezing from Minecraft 26.4 to Alchemy, including its splash, lingering, and extended variants (See notes)

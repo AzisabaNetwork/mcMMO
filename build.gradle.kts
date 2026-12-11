@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.gmail.nossr50.mcMMO"
-version = "2.3.003"
+version = "2.3.004"
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(21))
