@@ -147,6 +147,8 @@ public class mcMMO extends JavaPlugin {
 
     // Config Validation Check
     public boolean noErrorsInConfigFiles = true;
+    /** Set once the configs are loaded; onDisable has nothing to save before that. */
+    private boolean configsLoaded = false;
 
     // XP Event Check
     private boolean xpEventEnabled;
@@ -344,6 +346,7 @@ public class mcMMO extends JavaPlugin {
 
             //Populate Ranked Skill Maps (DO THIS LAST)
             RankUtils.populateRanks();
+            configsLoaded = true;
         } catch (Throwable t) {
             getLogger().log(Level.SEVERE, "There was an error while enabling mcMMO!", t);
 
@@ -410,6 +413,15 @@ public class mcMMO extends JavaPlugin {
     @Override
     public void onDisable() {
         setServerShutdown(true);
+        if (!configsLoaded) {
+            // startup failed before anything was loaded: the cause was logged by onEnable, and
+            // the code below would only fail on the missing configs and hide it
+            if (foliaLib != null) {
+                foliaLib.getScheduler().cancelAllTasks();
+            }
+            HandlerList.unregisterAll(this);
+            return;
+        }
         //TODO: Write code to catch unfinished async save tasks, for now we just hope they finish in time, which they should in most cases
         mcMMO.p.getLogger()
                 .info("Server shutdown has been executed, saving and cleaning up data...");
