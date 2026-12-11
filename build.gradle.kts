@@ -41,9 +41,10 @@ dependencies {
     pluginApis("org.jetbrains:annotations:24.1.0")
 
     implementation("com.tcoded:FoliaLib:0.5.1")
-    implementation("net.megavex:scoreboard-library-api:2.8.0")
-    runtimeOnly("net.megavex:scoreboard-library-implementation:2.8.0")
-    implementation("org.apache.tomcat:tomcat-jdbc:11.0.14")
+    implementation("net.megavex:scoreboard-library-api:2.8.4")
+    runtimeOnly("net.megavex:scoreboard-library-implementation:2.8.4")
+    // MySQL/MariaDB connection pool; its logging API (SLF4J) comes with the server
+    implementation("com.zaxxer:HikariCP:7.1.0") { exclude(group = "org.slf4j") }
 
     // The unit tests mock the Bukkit API; from 1.20.6 on, Material and friends need a live server
     // registry, so they run against the 1.20.5 API (everything mcMMO calls exists there too).
@@ -112,8 +113,7 @@ tasks {
         archiveFileName.set("mcMMO.jar")
         listOf(
             "net.megavex.scoreboardlibrary" to "scoreboard",
-            "org.apache.juli" to "database.tomcat.juli",
-            "org.apache.tomcat" to "database.tomcat",
+            "com.zaxxer.hikari" to "database.hikari",
             "com.tcoded.folialib" to "folialib",
         ).forEach { (from, to) -> relocate(from, "com.gmail.nossr50.mcmmo.$to") }
         dependencies {

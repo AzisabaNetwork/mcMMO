@@ -149,7 +149,7 @@ Some compat code may be outdated from older MC version support. Remove when the 
 
 - **Plugin reference**: `mcMMO.p` is a legacy global static. Use in existing code, but do not create new static singletons.
 - **Feature gating**: runtime toggles from `GeneralConfig` and `*Config` classes, loaded in `mcMMO.onEnable()`.
-- **Shading**: the Shadow plugin bundles the `implementation`/`runtimeOnly` dependencies (FoliaLib, scoreboard-library, Tomcat JDBC) and relocates them under `com.gmail.nossr50.mcmmo` (`shadowJar` in `build.gradle.kts`). Adventure is the server's own; ACF and bStats are gone. A new runtime dependency needs a relocation there.
+- **Shading**: the Shadow plugin bundles the `implementation`/`runtimeOnly` dependencies (FoliaLib, scoreboard-library, HikariCP; SLF4J comes from the server) and relocates them under `com.gmail.nossr50.mcmmo` (`shadowJar` in `build.gradle.kts`). Adventure is the server's own; ACF and bStats are gone. A new runtime dependency needs a relocation there.
 - **Locale caching**: `LocaleLoader` (immutable snapshot with a `ConcurrentHashMap` cache) and `StringUtils` (`ConcurrentHashMap` caches) are Folia-safe; keep them that way.
 - **External integrations** (optional, detected via PluginManager): PlaceholderAPI, WorldGuard, HealthBar (disables mcMMO's health bars), ProjectKorra (startup warning; zero-damage combat events are skipped). ProtocolLib is declared in `plugin.yml`, but no code uses it.
 - **API stability**: mcMMO is a dependency for many plugins. Never remove or change public method signatures without first deprecating them and providing alternatives.

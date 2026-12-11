@@ -20,8 +20,8 @@ import com.gmail.nossr50.runnables.database.UUIDUpdateAsyncTask;
 import com.gmail.nossr50.util.LogUtils;
 import com.gmail.nossr50.util.Misc;
 import com.gmail.nossr50.util.skills.SkillTools;
-import org.apache.tomcat.jdbc.pool.DataSource;
-import org.apache.tomcat.jdbc.pool.PoolProperties;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -94,9 +94,9 @@ public final class SQLDatabaseManager implements DatabaseManager {
      */
     private final Map<UUID, Integer> cachedUserIDs = new ConcurrentHashMap<>();
     private final ReentrantLock massUpdateLock = new ReentrantLock();
-    private DataSource miscPool;
-    private DataSource loadPool;
-    private DataSource savePool;
+    private HikariDataSource miscPool;
+    private HikariDataSource loadPool;
+    private HikariDataSource savePool;
 
     // ---------------------------------------------------------------------
     // Construction / pool setup
@@ -107,7 +107,8 @@ public final class SQLDatabaseManager implements DatabaseManager {
 
         final String connectionString = buildConnectionStringWithOptions();
 
-        if (!loadDriver(driverPath)) {
+        final String driverClass = loadDriver(driverPath);
+        if (driverClass == null) {
             logger.severe(
                     "Neither MySQL driver was found; aborting SQLDatabaseManager initialization.");
             return;
@@ -116,19 +117,22 @@ public final class SQLDatabaseManager implements DatabaseManager {
         // Set up pools
         final var config = mcMMO.p.getGeneralConfig();
         this.miscPool = createDataSource(
-                driverPath,
+                PoolIdentifier.MISC,
+                driverClass,
                 connectionString,
                 config.getMySQLMaxPoolSize(PoolIdentifier.MISC),
                 config.getMySQLMaxConnections(PoolIdentifier.MISC)
         );
         this.savePool = createDataSource(
-                driverPath,
+                PoolIdentifier.SAVE,
+                driverClass,
                 connectionString,
                 config.getMySQLMaxPoolSize(PoolIdentifier.SAVE),
                 config.getMySQLMaxConnections(PoolIdentifier.SAVE)
         );
         this.loadPool = createDataSource(
-                driverPath,
+                PoolIdentifier.LOAD,
+                driverClass,
                 connectionString,
                 config.getMySQLMaxPoolSize(PoolIdentifier.LOAD),
                 config.getMySQLMaxConnections(PoolIdentifier.LOAD)
@@ -144,14 +148,8 @@ public final class SQLDatabaseManager implements DatabaseManager {
                 + ":" + general.getMySQLServerPort() + "/"
                 + general.getMySQLDatabaseName();
 
-        // Temporary hack for 1.17 + SSL support (legacy path kept intact)
-        if (!mcMMO.getMinecraftGameVersion().isAtLeast(1, 17, 0)
-                && general.getMySQLSSL()) {
-            connectionString += "?verifyServerCertificate=false&useSSL=true&requireSSL=true";
-        } else {
-            connectionString += "?useSSL=false";
-        }
-        return connectionString;
+        // MySQL.Server.SSL has had no effect since 1.17: connections are made without SSL
+        return connectionString + "?useSSL=false";
     }
 
     @NotNull
@@ -164,47 +162,61 @@ public final class SQLDatabaseManager implements DatabaseManager {
         return connectionString;
     }
 
-    private boolean loadDriver(String driverPath) {
+    /**
+     * @return the name of the driver class that could be loaded, or null when there is none
+     */
+    private String loadDriver(String driverPath) {
         try {
             Class.forName(driverPath);
-            return true;
+            return driverPath;
         } catch (ClassNotFoundException primary) {
             try {
                 Class.forName(LEGACY_DRIVER_PATH);
                 logger.info("Primary driver not found; using legacy MySQL driver: "
                         + LEGACY_DRIVER_PATH);
-                return true;
+                return LEGACY_DRIVER_PATH;
             } catch (ClassNotFoundException legacy) {
                 logger.log(Level.SEVERE, "Initial driver path load failed", primary);
                 logger.log(Level.SEVERE, "Legacy driver path load failed", legacy);
-                return false;
+                return null;
             }
         }
     }
 
-    private DataSource createDataSource(String driverPath,
+    /**
+     * Creates one HikariCP pool.
+     *
+     * @param maxIdle connections kept open while idle ({@code MaxPoolSize} in config.yml)
+     * @param maxActive most connections open at once ({@code MaxConnections} in config.yml)
+     */
+    private HikariDataSource createDataSource(PoolIdentifier identifier,
+            String driverClass,
             String connectionString,
             int maxIdle,
             int maxActive) {
-        PoolProperties poolProps = new PoolProperties();
-        poolProps.setDriverClassName(driverPath);
-        poolProps.setUrl(connectionString);
-        poolProps.setUsername(mcMMO.p.getGeneralConfig().getMySQLUserName());
-        poolProps.setPassword(mcMMO.p.getGeneralConfig().getMySQLUserPassword());
+        final HikariConfig hikari = new HikariConfig();
+        hikari.setPoolName("mcMMO-" + identifier.name().toLowerCase(Locale.ENGLISH));
+        hikari.setDriverClassName(driverClass);
+        hikari.setJdbcUrl(connectionString);
+        hikari.setUsername(mcMMO.p.getGeneralConfig().getMySQLUserName());
+        hikari.setPassword(mcMMO.p.getGeneralConfig().getMySQLUserPassword());
 
         final int defaultMinIdle = 10;
-        poolProps.setInitialSize(0);
-        poolProps.setMinIdle(Math.min(defaultMinIdle, maxIdle));
-        poolProps.setMaxIdle(maxIdle);
-        poolProps.setMaxActive(maxActive);
-        poolProps.setMaxWait(-1);
-        poolProps.setRemoveAbandoned(true);
-        poolProps.setRemoveAbandonedTimeout(60);
-        poolProps.setTestOnBorrow(true);
-        poolProps.setValidationQuery("SELECT 1");
-        poolProps.setValidationInterval(30_000);
+        hikari.setMaximumPoolSize(maxActive);
+        hikari.setMinimumIdle(Math.min(Math.min(defaultMinIdle, maxIdle), maxActive));
+        // wait for a free connection as long as it takes, as before: a save must not be dropped
+        hikari.setConnectionTimeout(0);
+        // log connections held for over a minute (the old pool closed them silently)
+        hikari.setLeakDetectionThreshold(60_000);
 
-        return new DataSource(poolProps);
+        // MySQL Connector/J: cache prepared statements and batch writes
+        hikari.addDataSourceProperty("cachePrepStmts", "true");
+        hikari.addDataSourceProperty("prepStmtCacheSize", "250");
+        hikari.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
+        hikari.addDataSourceProperty("useServerPrepStmts", "true");
+        hikari.addDataSourceProperty("rewriteBatchedStatements", "true");
+
+        return new HikariDataSource(hikari);
     }
 
     // ---------------------------------------------------------------------
